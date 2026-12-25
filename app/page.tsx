@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic';
 
 export const revalidate = 0;
 
+import { cookies } from 'next/headers';
+
 import { listZones as dbListZones, listOrders as dbListOrders, stats as dbStats } from '@/lib/db';
 
 type Stats = {
@@ -76,6 +78,10 @@ const clock = (iso: string) => {
 
 export default async function DashboardPage() {
   const { stats, zones, orders, live } = await loadData();
+  const jar = await cookies();
+  const rawUser = jar.get('wassalni_user')?.value;
+  const who = rawUser ? decodeURIComponent(rawUser).split('|') : [];
+  const roleAr = who[2] === 'owner' ? 'المالك — كل الصلاحيات' : who[2] === 'admin' ? 'مدير — كل الصلاحيات' : '';
   const phases = [...zones].sort((a, b) => a.launchPhase - b.launchPhase);
 
   return (
@@ -86,6 +92,11 @@ export default async function DashboardPage() {
           <div>
             <div className="brand-name">وصلني</div>
             <div className="brand-tag">من باب المحل لبابك</div>
+            {who[0] ? (
+              <div style={{ fontSize: 10.5, color: '#9fb3ad', marginTop: 4 }}>
+                {who[0]} — {roleAr}
+              </div>
+            ) : null}
           </div>
         </div>
         <nav className="nav">

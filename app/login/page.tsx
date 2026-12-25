@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 
 /** شاشة دخول عربية بسيطة للوحة الإدارة وبوابة المحلات. */
 export default function LoginPage() {
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +19,7 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ email: email.trim() || undefined, password }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.message ?? 'تعذر الدخول');
@@ -75,12 +76,30 @@ export default function LoginPage() {
           </div>
         </div>
 
+        <label style={{ fontSize: 13, color: '#6b7a76' }}>البريد الإلكتروني (لو عندك حساب بإيميل)</label>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          dir="ltr"
+          autoComplete="username"
+          placeholder="name@example.com"
+          style={{
+            width: '100%',
+            marginTop: 6,
+            marginBottom: 12,
+            padding: '10px 12px',
+            borderRadius: 10,
+            border: '1px solid #e3e9e7',
+            font: 'inherit',
+          }}
+        />
+
         <label style={{ fontSize: 13, color: '#6b7a76' }}>كلمة السر</label>
         <input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          autoFocus
           dir="ltr"
           style={{
             width: '100%',
