@@ -15,7 +15,8 @@ type Zone = {
   baseFee: number; perKmFee: number; minFee: number; maxFee: number; courierSharePct: number; targetCouriers: number;
 };
 type Order = {
-  orderNumber: string; customerName: string; merchantSlug: string; zoneCode: string;
+  orderNumber: string; customerName: string; customerPhone?: string | null; address?: string | null;
+  merchantSlug: string; zoneCode: string;
   status: string; total: number; deliveryFee: number; createdAt: string;
 };
 
@@ -161,6 +162,7 @@ export default async function DashboardPage() {
                 <thead>
                   <tr>
                     <th>رقم الطلب</th>
+                    <th>العميل</th>
                     <th>المحل</th>
                     <th className="col-hide-sm">المنطقة</th>
                     <th>الإجمالي</th>
@@ -174,6 +176,17 @@ export default async function DashboardPage() {
                     return (
                       <tr key={o.orderNumber}>
                         <td className="num nowrap">{o.orderNumber}</td>
+                        <td>
+                          <div>{o.customerName}</div>
+                          {o.customerPhone ? (
+                            <div className="num" style={{ fontSize: 11, color: '#6b7a76' }} dir="ltr">
+                              {o.customerPhone}
+                            </div>
+                          ) : null}
+                          {o.address ? (
+                            <div style={{ fontSize: 11, color: '#9fb3ad' }}>{o.address}</div>
+                          ) : null}
+                        </td>
                         <td>{o.merchantSlug === 'nour-market' ? 'سوبر ماركت النور' : 'صيدلية الشفاء'}</td>
                         <td className="col-hide-sm">{zones.find((z) => z.code === o.zoneCode)?.nameAr ?? o.zoneCode}</td>
                         <td className="num">{egp(o.total)} ج.م</td>

@@ -190,26 +190,21 @@ class _JobsPageState extends State<JobsPage> {
     }
   }
 
-  Future<void> _askOtp(String orderNumber) async {
-    final controller = TextEditingController();
-    final otp = await showDialog<String>(
+  /// تأكيد التسليم من غير كود — المندوب بيسأل بس ويتأكد.
+  Future<void> _confirmDelivered(String orderNumber) async {
+    final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('كود التسليم'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(hintText: '٤ أرقام من العميل', border: OutlineInputBorder()),
-        ),
+        title: const Text('تأكيد التسليم'),
+        content: Text('تأكد إن الطلب $orderNumber اتسلم للعميل؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('تأكيد')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تم التسليم')),
         ],
       ),
     );
-    if (otp == null || otp.isEmpty) return;
-    await _act(() => widget.api.post('/orders/$orderNumber/verify', {'otp': otp}), 'تم تسليم الطلب ✅');
+    if (ok != true) return;
+    await _act(() => widget.api.post('/orders/$orderNumber/deliver', {}), 'تم تسليم الطلب ✅');
   }
 
   @override
@@ -260,6 +255,13 @@ class _JobsPageState extends State<JobsPage> {
                       ]),
                       const SizedBox(height: 6),
                       Text('المحل: ${o['merchantSlug']} • المنطقة: ${o['zoneCode']}'),
+                      if ((o['customerName'] ?? '') != '')
+                        Text('العميل: ${o['customerName']}',
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                      if ((o['customerPhone'] ?? '') != '')
+                        Text('تليفون: ${o['customerPhone']}', textDirection: TextDirection.ltr),
+                      if ((o['address'] ?? '') != '')
+                        Text('العنوان: ${o['address']}'),
                       Text('الإجمالي: ${o['total']} ج.م • التوصيل: ${o['deliveryFee']} ج.م'),
                       const SizedBox(height: 10),
                       Row(children: [
@@ -277,8 +279,8 @@ class _JobsPageState extends State<JobsPage> {
                           ),
                         if (status == 'picked_up') ...[
                           FilledButton(
-                            onPressed: () => _askOtp(o['orderNumber'] as String),
-                            child: const Text('تسليم بكود العميل'),
+                            onPressed: () => _confirmDelivered(o['orderNumber'] as String),
+                            child: const Text('تأكيد التسليم'),
                           ),
                         ],
                       ]),

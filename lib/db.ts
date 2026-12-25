@@ -102,10 +102,35 @@ export async function updateZone(
   return rows.length ? zoneRow(rows[0]) : null;
 }
 
+/**
+ * أعمدة بيانات العميل على الطلب نفسه (اسم/تليفون/عنوان) — بتتضاف لو مش موجودة.
+ * العميل بيدخلها وقت الطلب في التطبيق، وبتظهر في اللوحة وتطبيق المندوب.
+ */
+let orderColsReady: Promise<void> | null = null;
+export function ensureOrderColumns(): Promise<void> {
+  if (!orderColsReady) {
+    const sql = db();
+    orderColsReady = (async () => {
+      try {
+        await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_name text`;
+        await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_phone text`;
+        await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS address_text text`;
+      } catch (_) {
+        orderColsReady = null;
+      }
+    })();
+  }
+  return orderColsReady;
+}
+
 export async function listOrders(status?: string | null, zone?: string | null) {
+  await ensureOrderColumns();
   const rows = await db()`
     SELECT o.id, o.order_number, o.status, o.subtotal, o.delivery_fee, o.total,
-           o.distance_km, o.created_at, u.full_name AS customer_name, u.phone AS customer_phone,
+           o.distance_km, o.created_at,
+           COALESCE(o.customer_name, u.full_name) AS customer_name,
+           COALESCE(o.customer_phone, u.phone) AS customer_phone,
+           o.address_text,
            m.slug AS merchant_slug, z.code AS zone_code
       FROM orders o
       JOIN users u ON u.id = o.customer_id
@@ -120,6 +145,7 @@ export async function listOrders(status?: string | null, zone?: string | null) {
     orderNumber: r.order_number as string,
     customerName: r.customer_name as string,
     customerPhone: r.customer_phone as string,
+    address: (r.address_text as string | null) ?? null,
     merchantSlug: r.merchant_slug as string,
     zoneCode: r.zone_code as string,
     status: r.status as string,
@@ -314,10 +340,12 @@ export interface NewOrderInput {
   address?: { label?: string; line1?: string; lat?: number; lng?: number };
   note?: string;
   customerPhone?: string;
+  customerName?: string;
 }
 
 /** Creates an order priced by quote_delivery_fee(); returns the order + delivery OTP. */
 export async function createOrder(input: NewOrderInput) {
+  await ensureOrderColumns();
   const sql = db();
   const items = (input.items ?? []).filter((i) => i && i.productId && i.quantity > 0);
   if (items.length === 0) throw new Error('NO_ITEMS');
@@ -384,13 +412,31 @@ export async function createOrder(input: NewOrderInput) {
     addressId = addr[0].id as string;
   }
 
+  const customerName = (input.customerName ?? '').trim() || null;
+  const customerPhone = (input.customerPhone ?? '').trim() || null;
+  const addressText = (input.address?.line1 ?? '').trim() || null;
+
+  // الاسم والتليفون بيوصلوا مع الطلب، وبنحدّث بيهم حساب العميل كمان.
+  if (customerName || customerPhone) {
+    try {
+      await sql`
+        UPDATE users SET full_name = COALESCE(${customerName}, full_name),
+                         phone = COALESCE(${customerPhone}, phone)
+         WHERE id = ${customer.id}::uuid`;
+    } catch (_) {
+      // لو التحديث فشل منكملش الطلب يفشل — البيانات محفوظة على الطلب نفسه.
+    }
+  }
+
   const created = await sql`
     INSERT INTO orders (customer_id, merchant_id, zone_id, address_id, status, payment_method,
-                        subtotal, delivery_fee, total, distance_km, notes)
+                        subtotal, delivery_fee, total, distance_km, notes,
+                        customer_name, customer_phone, address_text)
     VALUES (${customer.id}::uuid, ${merchant.id}::uuid, ${merchant.zone_id}::uuid,
             ${addressId}::uuid, 'placed', 'cash_on_delivery',
             ${subtotal}::numeric, ${deliveryFee}::numeric, ${total}::numeric,
-            ${distance}::numeric, ${input.note ?? null})
+            ${distance}::numeric, ${input.note ?? null},
+            ${customerName}, ${customerPhone}, ${addressText})
     RETURNING id, order_number, status, subtotal, delivery_fee, total, distance_km, created_at`;
   const order = created[0];
 
@@ -413,6 +459,9 @@ export async function createOrder(input: NewOrderInput) {
     total: num(order.total),
     distanceKm: num(order.distance_km),
     merchantName: merchant.name_ar as string,
+    customerName,
+    customerPhone,
+    address: addressText,
     items: priced,
   };
 }
@@ -455,6 +504,29 @@ export async function acceptOrder(orderNumber: string, courierPhone?: string) {
   return { orderNumber: rows[0].order_number as string, status: 'courier_assigned', deliveryOtp: otp };
 }
 
+/** تسليم من غير كود: المندوب بيأكد التسليم مباشرة (اتفقنا نشيل خطوة الـOTP). */
+export async function markDelivered(orderNumber: string) {
+  const sql = db();
+  const rows = await sql`
+    WITH target AS (
+      SELECT id, status::text AS status FROM orders WHERE order_number = ${orderNumber} LIMIT 1
+    ), upd AS (
+      UPDATE orders o SET status = 'delivered', delivered_at = now()
+        FROM target t WHERE o.id = t.id AND o.status::text <> 'delivered'
+      RETURNING o.id
+    ), hist AS (
+      INSERT INTO order_status_history (order_id, from_status, to_status, note)
+      SELECT t.id, t.status::order_status, 'delivered', 'تأكيد التسليم من تطبيق المندوب (من غير كود)'
+        FROM target t WHERE t.status::text <> 'delivered'
+      RETURNING order_id
+    )
+    SELECT (SELECT count(*) FROM upd) AS updated,
+           (SELECT status FROM target) AS previous_status`;
+  const updated = num(rows[0].updated);
+  if (updated === 0 && rows[0].previous_status !== 'delivered') throw new Error('NO_ORDER');
+  return { orderNumber, status: 'delivered' };
+}
+
 /** Customer confirms delivery with the OTP shown to them. */
 export async function verifyDelivery(orderNumber: string, otp: string) {
   const sql = db();
@@ -479,9 +551,12 @@ export async function getOrderDetail(orderNumber: string) {
   const sql = db();
   const rows = await sql`
     SELECT o.id, o.order_number, o.status, o.subtotal, o.delivery_fee, o.total, o.distance_km,
-           o.created_at, o.delivery_otp, m.name_ar AS merchant_name, m.slug AS merchant_slug,
+           o.created_at, o.delivery_otp, o.customer_name, o.customer_phone, o.address_text,
+           u.full_name AS user_name, u.phone AS user_phone,
+           m.name_ar AS merchant_name, m.slug AS merchant_slug,
            z.code AS zone_code
       FROM orders o
+      JOIN users u ON u.id = o.customer_id
       JOIN merchants m ON m.id = o.merchant_id
       JOIN service_zones z ON z.id = o.zone_id
      WHERE o.order_number = ${orderNumber} OR o.id::text = ${orderNumber}
@@ -503,6 +578,9 @@ export async function getOrderDetail(orderNumber: string) {
     distanceKm: num(o.distance_km),
     createdAt: String(o.created_at),
     deliveryOtp: o.delivery_otp as string | null,
+    customerName: (o.customer_name as string | null) ?? (o.user_name as string | null),
+    customerPhone: (o.customer_phone as string | null) ?? (o.user_phone as string | null),
+    address: (o.address_text as string | null) ?? null,
     items: items.map((i) => ({
       name: i.name_snapshot as string,
       unitPrice: num(i.unit_price),

@@ -394,6 +394,8 @@ class CheckoutPage extends StatefulWidget {
 }
 
 class _CheckoutPageState extends State<CheckoutPage> {
+  final _name = TextEditingController(text: 'محمد مصطفي');
+  final _phone = TextEditingController(text: '+201000000001');
   final _address = TextEditingController(text: 'شارع 9، المعادي');
   final _note = TextEditingController();
   double? _fee;
@@ -433,6 +435,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
       final order = await widget.api.post('/orders', {
         'merchantSlug': widget.merchantSlug,
         'items': items,
+        'customerName': _name.text.trim(),
+        'customerPhone': _phone.text.trim(),
         'address': {'line1': _address.text, 'label': 'البيت', 'lat': 29.9625, 'lng': 31.2585},
         'note': _note.text,
       });
@@ -454,6 +458,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم', border: OutlineInputBorder())),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(labelText: 'رقم التليفون', hintText: '+2010xxxxxxxx', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
           TextField(controller: _address, decoration: const InputDecoration(labelText: 'العنوان', border: OutlineInputBorder())),
           const SizedBox(height: 12),
           TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)', border: OutlineInputBorder())),

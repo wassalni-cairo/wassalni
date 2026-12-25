@@ -13,6 +13,7 @@ import {
   createOrder,
   acceptOrder,
   verifyDelivery,
+  markDelivered,
   getOrderDetail,
   createProduct,
   updateProduct,
@@ -345,6 +346,16 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         if (msg === 'NO_ORDER') return fail('الطلب غير موجود', 404);
         if (msg === 'NO_COURIER') return fail('مفيش مندوب متاح', 409);
         return fail(`تعذر قبول الطلب: ${msg}`, 500);
+      }
+    }
+
+    if (a === 'orders' && b && (c === 'deliver' || c === 'delivered')) {
+      try {
+        return json(await markDelivered(b));
+      } catch (e) {
+        const msg = (e as Error).message ?? '';
+        if (msg === 'NO_ORDER') return fail('الطلب غير موجود', 404);
+        return fail(`تعذر تأكيد التسليم: ${msg}`, 500);
       }
     }
 
