@@ -1,0 +1,5 @@
+node_modules
+.open-next
+*.log
+.next/cache
+.env.production

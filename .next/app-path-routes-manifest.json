@@ -1,0 +1,16 @@
+{
+  "/_not-found/page": "/_not-found",
+  "/api/auth/login/route": "/api/auth/login",
+  "/api/v1/[...path]/route": "/api/v1/[...path]",
+  "/login/page": "/login",
+  "/admin/complaints/page": "/admin/complaints",
+  "/admin/couriers/page": "/admin/couriers",
+  "/admin/merchants/page": "/admin/merchants",
+  "/admin/roles/page": "/admin/roles",
+  "/admin/reports/page": "/admin/reports",
+  "/merchant/page": "/merchant",
+  "/merchant/signup/page": "/merchant/signup",
+  "/admin/shipments/page": "/admin/shipments",
+  "/merchant/products/page": "/merchant/products",
+  "/page": "/"
+}
