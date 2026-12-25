@@ -1,0 +1,24 @@
+name: wassalni_customer
+description: وصلني — تطبيق العميل (توصيل طلبات وطرود) — القاهرة والجيزة
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  http: ^1.2.2
+  intl: ^0.20.3
+  path_provider: ^2.1.4
+
+flutter:
+  uses-material-design: true
+
+# path_provider_android الجديد بيجرّ حزمة jni اللي بتحتاج CMake/Ninja.
+# بنثبّت إصدار أقدم عشان البناء يبقى من غير native toolchain.
+dependency_overrides:
+  path_provider_android: 2.2.7
